@@ -33,8 +33,13 @@
     finalRestartBtn: document.getElementById("final-restart-btn"),
     finalMenuBtn: document.getElementById("final-menu-btn"),
     startBtn: document.getElementById("start-btn"),
+    howtoBtn: document.getElementById("howto-btn"),
+    howtoOverlay: document.getElementById("howto-overlay"),
+    howtoBackBtn: document.getElementById("howto-back-btn"),
+    soundBtn: document.getElementById("sound-btn"),
     resumeBtn: document.getElementById("resume-btn"),
     restartPauseBtn: document.getElementById("restart-pause-btn"),
+    menuPauseBtn: document.getElementById("menu-pause-btn"),
     restartBtn: document.getElementById("restart-btn"),
     pauseBtn: document.getElementById("pause-btn"),
     muteBtn: document.getElementById("mute-btn"),
@@ -288,6 +293,7 @@
   function setMode(nextMode) {
     state.mode = nextMode;
     UI.startOverlay.classList.toggle("active", nextMode === "start");
+    UI.howtoOverlay.classList.toggle("active", nextMode === "howto");
     UI.pauseOverlay.classList.toggle("active", nextMode === "paused");
     UI.gameoverOverlay.classList.toggle("active", nextMode === "gameover");
     UI.victoryOverlay.classList.toggle("active", nextMode === "victory");
@@ -1069,7 +1075,7 @@
       ctx.translate(sx, sy);
     }
 
-    drawSubstationEnvironment(performance.now() * 0.001);
+    drawSubstationEnvironment(state.elapsed);
 
     // Level 2: Arcing voltage surges & warning lights
     for (const s of voltageSurges) {
@@ -1357,9 +1363,22 @@
 
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
+  function toggleMute() {
+    AudioFX.muted = !AudioFX.muted;
+    UI.muteBtn.textContent = AudioFX.muted ? "SFX: OFF" : "SFX: ON";
+    UI.soundBtn.textContent = AudioFX.muted ? "SOUND: OFF" : "SOUND: ON";
+  }
+
   UI.startBtn.addEventListener("click", startGame);
+  UI.howtoBtn.addEventListener("click", () => setMode("howto"));
+  UI.howtoBackBtn.addEventListener("click", () => setMode("start"));
+  UI.soundBtn.addEventListener("click", toggleMute);
   UI.resumeBtn.addEventListener("click", togglePause);
   UI.restartPauseBtn.addEventListener("click", startGame);
+  UI.menuPauseBtn.addEventListener("click", () => {
+    resetGame();
+    setMode("start");
+  });
   UI.restartBtn.addEventListener("click", startGame);
   UI.continueBtn.addEventListener("click", () => {
     state.tier = 2;
@@ -1383,10 +1402,7 @@
     setMode("start");
   });
   UI.pauseBtn.addEventListener("click", togglePause);
-  UI.muteBtn.addEventListener("click", () => {
-    AudioFX.muted = !AudioFX.muted;
-    UI.muteBtn.textContent = AudioFX.muted ? "SFX: OFF" : "SFX: ON";
-  });
+  UI.muteBtn.addEventListener("click", toggleMute);
   UI.rhDecBtn.addEventListener("click", () => adjustSelectedResistance(-10));
   UI.rhIncBtn.addEventListener("click", () => adjustSelectedResistance(10));
   syncRheostatPanel();
