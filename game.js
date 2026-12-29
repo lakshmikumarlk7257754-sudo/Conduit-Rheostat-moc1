@@ -40,6 +40,12 @@
   const W = canvas.width;
   const H = canvas.height;
 
+  const lightCanvas = document.createElement("canvas");
+  lightCanvas.width = W;
+  lightCanvas.height = H;
+  const lightCtx = lightCanvas.getContext("2d");
+  let spotlightAngle = 0;
+
   function resizeCanvas() {
     const wrap = canvas.parentElement;
     if (!wrap) return;
@@ -419,6 +425,7 @@
 
   function update(dt) {
     state.elapsed += dt;
+    spotlightAngle = (spotlightAngle + dt * 0.65) % (Math.PI * 2);
     state.tier = 1 + Math.floor(state.elapsed / 18);
     state.score += dt * (8 + state.tier * 2);
 
@@ -1053,6 +1060,42 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // Continuously rotating spotlight cone lighting mask
+    lightCtx.clearRect(0, 0, W, H);
+    lightCtx.fillStyle = "rgba(3, 5, 10, 0.78)";
+    lightCtx.fillRect(0, 0, W, H);
+
+    lightCtx.save();
+    lightCtx.globalCompositeOperation = "destination-out";
+
+    // Subtle personal halo around the engineer
+    const halo = lightCtx.createRadialGradient(player.x, player.y, 12, player.x, player.y, 85);
+    halo.addColorStop(0, "rgba(0, 0, 0, 0.95)");
+    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    lightCtx.fillStyle = halo;
+    lightCtx.beginPath();
+    lightCtx.arc(player.x, player.y, 85, 0, Math.PI * 2);
+    lightCtx.fill();
+
+    // Rotating spotlight cone from substation center
+    const sx = W / 2;
+    const sy = H / 2;
+    const coneRange = 520;
+    const halfSpread = 0.44;
+    const coneGrad = lightCtx.createRadialGradient(sx, sy, 20, sx, sy, coneRange);
+    coneGrad.addColorStop(0, "rgba(0, 0, 0, 1)");
+    coneGrad.addColorStop(0.75, "rgba(0, 0, 0, 0.85)");
+    coneGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    lightCtx.fillStyle = coneGrad;
+    lightCtx.beginPath();
+    lightCtx.moveTo(sx, sy);
+    lightCtx.arc(sx, sy, coneRange, spotlightAngle - halfSpread, spotlightAngle + halfSpread);
+    lightCtx.closePath();
+    lightCtx.fill();
+    lightCtx.restore();
+
+    ctx.drawImage(lightCanvas, 0, 0);
 
     // Level 1 beginner warm-up banner before surges begin
     if (state.mode === "playing" && state.elapsed < 10) {
