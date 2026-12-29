@@ -153,6 +153,11 @@
   ];
   let selectedRheostatId = "RH-1";
 
+  const conveyors = [
+    { y: 148, dir: 1, offset: 0, cargoX: 200, speed: 82 },
+    { y: H - 174, dir: -1, offset: 0, cargoX: W - 260, speed: 94 },
+  ];
+
   function syncRheostatPanel() {
     const rh = rheostats.find((r) => r.id === selectedRheostatId) || rheostats[0];
     const mode = RESISTANCE_STATES[rh.stateIndex];
@@ -445,6 +450,21 @@
       if (cp.cooldown > 0) cp.cooldown = Math.max(0, cp.cooldown - dt);
     }
 
+    // Update conveyor belt speeds from connected rheostat resistance (higher ohms = slower speed)
+    const upperOhms = (rheostats[0].ohms + rheostats[1].ohms) / 2;
+    const lowerOhms = rheostats[2].ohms;
+    conveyors[0].speed = Math.round(120 - upperOhms * 1.02);
+    conveyors[1].speed = Math.round(120 - lowerOhms * 1.02);
+
+    const convMinX = 178;
+    const convMaxX = W - 202;
+    for (const conv of conveyors) {
+      conv.offset = (conv.offset + conv.speed * conv.dir * dt) % 24;
+      conv.cargoX += conv.speed * conv.dir * dt;
+      if (conv.cargoX > convMaxX) conv.cargoX = convMinX;
+      if (conv.cargoX < convMinX) conv.cargoX = convMaxX;
+    }
+
     const speedFactor = player.damping ? 0.68 : 1;
     const targetVx = mx * player.baseSpeed * speedFactor;
     const targetVy = my * player.baseSpeed * speedFactor;
@@ -649,39 +669,48 @@
     drawTrench(140, 88, W - 280, 18, "rgba(0, 229, 255, 0.45)");
     drawTrench(140, H - 106, W - 280, 18, "rgba(255, 123, 0, 0.45)");
 
-    // 3. Conveyor belts with animated treads & cargo objects
-    const drawConveyor = (x, y, w, h, dir) => {
+    // 3. Conveyor belts with animated treads, cargo objects, and live speed readout
+    const drawConveyor = (conv) => {
+      const x = 170;
+      const y = conv.y;
+      const w = W - 340;
+      const h = 26;
+
       ctx.fillStyle = "#0d1522";
       ctx.fillRect(x, y, w, h);
       ctx.strokeStyle = "rgba(0, 229, 255, 0.25)";
       ctx.lineWidth = 1.5;
       ctx.strokeRect(x, y, w, h);
 
-      const offset = (timeSec * 40 * dir) % 24;
-      ctx.strokeStyle = "rgba(255, 183, 3, 0.28)";
+      ctx.strokeStyle = "rgba(255, 183, 3, 0.32)";
       ctx.beginPath();
       for (let cx = x - 24; cx < x + w + 24; cx += 24) {
-        const px = cx + offset;
+        const px = cx + conv.offset;
         if (px >= x && px <= x + w) {
           ctx.moveTo(px, y + 3);
-          ctx.lineTo(px + 8 * dir, y + h / 2);
+          ctx.lineTo(px + 8 * conv.dir, y + h / 2);
           ctx.lineTo(px, y + h - 3);
         }
       }
       ctx.stroke();
 
       // Cargo crate riding the conveyor
-      const cargoX = x + ((timeSec * 36 * (dir > 0 ? 1 : -1) + w * 10) % (w - 36)) + 8;
       ctx.fillStyle = "#1b283d";
-      ctx.fillRect(cargoX, y + 4, 24, h - 8);
+      ctx.fillRect(conv.cargoX, y + 4, 24, h - 8);
       ctx.strokeStyle = "#ff7b00";
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(cargoX, y + 4, 24, h - 8);
+      ctx.strokeRect(conv.cargoX, y + 4, 24, h - 8);
       ctx.fillStyle = "#00e5ff";
-      ctx.fillRect(cargoX + 9, y + h / 2 - 2, 6, 4);
+      ctx.fillRect(conv.cargoX + 9, y + h / 2 - 2, 6, 4);
+
+      // Live conveyor speed indicator
+      ctx.fillStyle = conv.speed > 75 ? "#00e5ff" : conv.speed > 45 ? "#ffb703" : "#ff7b00";
+      ctx.font = "bold 10px Consolas, monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(`SPD: ${conv.speed} px/s`, x + w - 8, y - 5);
     };
-    drawConveyor(170, 148, W - 340, 26, 1);
-    drawConveyor(170, H - 174, W - 340, 26, -1);
+    drawConveyor(conveyors[0]);
+    drawConveyor(conveyors[1]);
 
     // 4. Plasma conduits along left & right walls
     const drawConduit = (x, color) => {
