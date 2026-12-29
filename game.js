@@ -128,6 +128,12 @@
   let particles = [];
   let pulseRings = [];
 
+  const controlPanels = [
+    { id: "CP-NORTH", x: W / 2, y: 34, radius: 20, cooldown: 0, maxCooldown: 8, label: "COOLING" },
+    { id: "CP-WEST", x: 56, y: H / 2, radius: 20, cooldown: 0, maxCooldown: 8, label: "CAPACITOR" },
+    { id: "CP-EAST", x: W - 56, y: H / 2, radius: 20, cooldown: 0, maxCooldown: 8, label: "SHUNT" },
+  ];
+
   UI.bestValue.textContent = String(state.best);
 
   function resetGame() {
@@ -162,6 +168,7 @@
     pickups = [];
     particles = [];
     pulseRings = [];
+    for (const cp of controlPanels) cp.cooldown = 0;
     syncHUD();
   }
 
@@ -258,6 +265,33 @@
     });
   }
 
+  function interactWithNearestPanel() {
+    if (state.mode !== "playing") return false;
+    for (const cp of controlPanels) {
+      if (cp.cooldown > 0) continue;
+      const d = Math.hypot(cp.x - player.x, cp.y - player.y);
+      if (d <= 64) {
+        cp.cooldown = cp.maxCooldown;
+        player.interacting = true;
+        player.interactCooldown = 0.4;
+        if (cp.label === "COOLING") {
+          player.heat = Math.max(0, player.heat - 40);
+          player.overheated = false;
+        } else if (cp.label === "CAPACITOR") {
+          player.charge = Math.min(100, player.charge + 30);
+        } else {
+          player.integrity = Math.min(100, player.integrity + 12);
+          player.health = player.integrity;
+        }
+        state.score += 50;
+        spawnParticles(cp.x, cp.y, "#00e5ff", 14, 170);
+        AudioFX.play(620, 0.14, "triangle", 0.08, 940);
+        return true;
+      }
+    }
+    return false;
+  }
+
   function triggerDischarge() {
     if (state.mode !== "playing" || player.charge < 100) return;
     player.charge = 0;
@@ -324,7 +358,11 @@
       my /= len;
       player.dirX = mx;
       player.dirY = my;
-      player.facing = Math.atan2(my, mx);
+      const targetFacing = Math.atan2(my, mx);
+      let diff = targetFacing - player.facing;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      player.facing += diff * Math.min(1, dt * 14);
       player.isMoving = true;
     } else {
       player.isMoving = false;
@@ -336,11 +374,24 @@
       player.interactCooldown = Math.max(0, player.interactCooldown - dt);
     }
 
+    for (const cp of controlPanels) {
+      if (cp.cooldown > 0) cp.cooldown = Math.max(0, cp.cooldown - dt);
+    }
+
     const speedFactor = player.damping ? 0.68 : 1;
-    player.vx = mx * player.baseSpeed * speedFactor;
-    player.vy = my * player.baseSpeed * speedFactor;
-    player.x = Math.max(player.radius + 8, Math.min(W - player.radius - 8, player.x + player.vx * dt));
-    player.y = Math.max(player.radius + 8, Math.min(H - player.radius - 8, player.y + player.vy * dt));
+    const targetVx = mx * player.baseSpeed * speedFactor;
+    const targetVy = my * player.baseSpeed * speedFactor;
+    const accel = Math.min(1, dt * 14);
+    player.vx += (targetVx - player.vx) * accel;
+    player.vy += (targetVy - player.vy) * accel;
+
+    // Substation floor boundaries (clear of wall conduits)
+    const minX = 44 + player.radius;
+    const maxX = W - 44 - player.radius;
+    const minY = 26 + player.radius;
+    const maxY = H - 26 - player.radius;
+    player.x = Math.max(minX, Math.min(maxX, player.x + player.vx * dt));
+    player.y = Math.max(minY, Math.min(maxY, player.y + player.vy * dt));
 
     player.trail.push({ x: player.x, y: player.y });
     if (player.trail.length > 14) player.trail.shift();
@@ -610,6 +661,36 @@
     drawTransformer(W - 110, 28, "#ff7b00");
     drawTransformer(52, H - 72, "#ff7b00");
     drawTransformer(W - 110, H - 72, "#00e5ff");
+
+    // 6. Interactive Substation Control Panels
+    for (const cp of controlPanels) {
+      const ready = cp.cooldown <= 0;
+      const dist = Math.hypot(cp.x - player.x, cp.y - player.y);
+      const inRange = dist <= 64;
+
+      ctx.save();
+      ctx.fillStyle = "#101a2a";
+      ctx.strokeStyle = ready ? (inRange ? "#00e5ff" : "#ff7b00") : "rgba(120, 140, 170, 0.35)";
+      ctx.lineWidth = inRange && ready ? 2.5 : 1.5;
+      ctx.fillRect(cp.x - 18, cp.y - 14, 36, 28);
+      ctx.strokeRect(cp.x - 18, cp.y - 14, 36, 28);
+
+      ctx.fillStyle = ready ? "#00e676" : "#ff2a5f";
+      ctx.shadowColor = ready ? "#00e676" : "#ff2a5f";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      if (inRange && ready && state.mode === "playing") {
+        ctx.fillStyle = "#eaf4ff";
+        ctx.font = "bold 10px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(`[E] ${cp.label}`, cp.x, cp.y - 20);
+      }
+      ctx.restore();
+    }
   }
 
   function render() {
@@ -760,7 +841,9 @@
     if (e.code === "KeyP" || e.code === "Escape") {
       togglePause();
     } else if (e.code === "KeyE") {
-      triggerDischarge();
+      if (!interactWithNearestPanel()) {
+        triggerDischarge();
+      }
     }
   });
 
@@ -769,7 +852,11 @@
   });
 
   canvas.addEventListener("mousedown", (e) => {
-    if (e.button === 0) mouse.down = true;
+    if (e.button === 0) {
+      if (!interactWithNearestPanel()) {
+        mouse.down = true;
+      }
+    }
     if (e.button === 2) triggerDischarge();
   });
 
