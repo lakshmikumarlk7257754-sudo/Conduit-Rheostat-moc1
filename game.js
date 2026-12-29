@@ -134,6 +134,20 @@
     { id: "CP-EAST", x: W - 56, y: H / 2, radius: 20, cooldown: 0, maxCooldown: 8, label: "SHUNT" },
   ];
 
+  const RESISTANCE_STATES = ["LOW", "MEDIUM", "HIGH"];
+  const RESISTANCE_COLORS = {
+    LOW: "#00e5ff",
+    MEDIUM: "#ffb703",
+    HIGH: "#ff7b00",
+  };
+
+  const rheostats = [
+    { id: "RH-1", key: "1", x: 240, y: 225, conveyorY: 161, stateIndex: 0 },
+    { id: "RH-2", key: "2", x: W / 2, y: 225, conveyorY: 161, stateIndex: 1 },
+    { id: "RH-3", key: "3", x: W - 240, y: H - 225, conveyorY: H - 161, stateIndex: 0 },
+  ];
+  let selectedRheostatId = "RH-1";
+
   UI.bestValue.textContent = String(state.best);
 
   function resetGame() {
@@ -169,6 +183,10 @@
     particles = [];
     pulseRings = [];
     for (const cp of controlPanels) cp.cooldown = 0;
+    rheostats[0].stateIndex = 0;
+    rheostats[1].stateIndex = 1;
+    rheostats[2].stateIndex = 0;
+    selectedRheostatId = "RH-1";
     syncHUD();
   }
 
@@ -263,6 +281,23 @@
       pulse: 0,
       life: 10,
     });
+  }
+
+  function selectAndCycleRheostat(rh) {
+    selectedRheostatId = rh.id;
+    rh.stateIndex = (rh.stateIndex + 1) % RESISTANCE_STATES.length;
+    const mode = RESISTANCE_STATES[rh.stateIndex];
+    const color = RESISTANCE_COLORS[mode];
+    spawnParticles(rh.x, rh.y, color, 10, 140);
+    AudioFX.play(mode === "LOW" ? 520 : mode === "MEDIUM" ? 420 : 320, 0.1, "sine", 0.07);
+  }
+
+  function getCanvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / Math.max(1, rect.width)) * W,
+      y: ((e.clientY - rect.top) / Math.max(1, rect.height)) * H,
+    };
   }
 
   function interactWithNearestPanel() {
@@ -691,6 +726,48 @@
       }
       ctx.restore();
     }
+
+    // 7. Plasma-Conduit Rheostat Assemblies connected to Conveyor Belts
+    for (const rh of rheostats) {
+      const mode = RESISTANCE_STATES[rh.stateIndex];
+      const color = RESISTANCE_COLORS[mode];
+      const isSelected = rh.id === selectedRheostatId;
+
+      ctx.save();
+      // Glowing electrical pipe connecting rheostat station to conveyor belt
+      ctx.strokeStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = isSelected ? 14 : 8;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(rh.x, rh.y);
+      ctx.lineTo(rh.x, rh.conveyorY);
+      ctx.stroke();
+
+      // Control station housing
+      ctx.shadowBlur = isSelected ? 16 : 0;
+      ctx.fillStyle = "#0e1726";
+      ctx.strokeStyle = isSelected ? "#ffffff" : color;
+      ctx.lineWidth = isSelected ? 2.5 : 1.8;
+      ctx.beginPath();
+      ctx.roundRect(rh.x - 22, rh.y - 16, 44, 32, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Resistance indicator core
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(rh.x, rh.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Station ID & resistance state label
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#eaf4ff";
+      ctx.font = "bold 10px Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`[${rh.key}] ${rh.id}: ${mode}`, rh.x, rh.y + 28);
+      ctx.restore();
+    }
   }
 
   function render() {
@@ -840,6 +917,9 @@
     keys.add(e.code);
     if (e.code === "KeyP" || e.code === "Escape") {
       togglePause();
+    } else if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
+      const idx = Number(e.code.replace("Digit", "")) - 1;
+      if (rheostats[idx]) selectAndCycleRheostat(rheostats[idx]);
     } else if (e.code === "KeyE") {
       if (!interactWithNearestPanel()) {
         triggerDischarge();
@@ -853,7 +933,11 @@
 
   canvas.addEventListener("mousedown", (e) => {
     if (e.button === 0) {
-      if (!interactWithNearestPanel()) {
+      const pt = getCanvasCoords(e);
+      const clickedRh = rheostats.find((rh) => Math.hypot(pt.x - rh.x, pt.y - rh.y) <= 28);
+      if (clickedRh) {
+        selectAndCycleRheostat(clickedRh);
+      } else if (!interactWithNearestPanel()) {
         mouse.down = true;
       }
     }
