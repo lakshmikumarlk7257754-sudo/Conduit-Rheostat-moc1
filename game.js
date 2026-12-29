@@ -23,6 +23,10 @@
     startOverlay: document.getElementById("start-overlay"),
     pauseOverlay: document.getElementById("pause-overlay"),
     gameoverOverlay: document.getElementById("gameover-overlay"),
+    victoryOverlay: document.getElementById("victory-overlay"),
+    victoryScore: document.getElementById("victory-score"),
+    victoryTime: document.getElementById("victory-time"),
+    continueBtn: document.getElementById("continue-btn"),
     startBtn: document.getElementById("start-btn"),
     resumeBtn: document.getElementById("resume-btn"),
     restartPauseBtn: document.getElementById("restart-pause-btn"),
@@ -107,6 +111,7 @@
     best: Number(localStorage.getItem(STORAGE_KEY) || 0),
     elapsed: 0,
     tier: 1,
+    level1Completed: false,
     shake: 0,
     spawnTimer: 0,
     pickupTimer: 4,
@@ -213,6 +218,7 @@
     state.score = 0;
     state.elapsed = 0;
     state.tier = 1;
+    state.level1Completed = false;
     state.shake = 0;
     state.spawnTimer = 0.6;
     state.pickupTimer = 4.5;
@@ -259,6 +265,7 @@
     UI.startOverlay.classList.toggle("active", nextMode === "start");
     UI.pauseOverlay.classList.toggle("active", nextMode === "paused");
     UI.gameoverOverlay.classList.toggle("active", nextMode === "gameover");
+    UI.victoryOverlay.classList.toggle("active", nextMode === "victory");
   }
 
   function startGame() {
@@ -426,6 +433,23 @@
   function update(dt) {
     state.elapsed += dt;
     spotlightAngle = (spotlightAngle + dt * 0.65) % (Math.PI * 2);
+
+    if (!state.level1Completed && state.elapsed >= 120 && player.lives > 0) {
+      state.level1Completed = true;
+      state.score += 500;
+      const finalScore = Math.floor(state.score);
+      if (finalScore > state.best) {
+        state.best = finalScore;
+        localStorage.setItem(STORAGE_KEY, String(state.best));
+      }
+      UI.victoryScore.textContent = String(finalScore);
+      UI.victoryTime.textContent = `${state.elapsed.toFixed(1)}s`;
+      syncHUD();
+      AudioFX.play(520, 0.25, "triangle", 0.09, 880);
+      setMode("victory");
+      return;
+    }
+
     state.tier = 1 + Math.floor(state.elapsed / 18);
     state.score += dt * (8 + state.tier * 2);
 
@@ -1180,6 +1204,16 @@
   UI.resumeBtn.addEventListener("click", togglePause);
   UI.restartPauseBtn.addEventListener("click", startGame);
   UI.restartBtn.addEventListener("click", startGame);
+  UI.continueBtn.addEventListener("click", () => {
+    state.tier = 2;
+    player.heat = 0;
+    player.overheated = false;
+    hazards = [];
+    state.lastTime = performance.now();
+    syncHUD();
+    setMode("playing");
+    AudioFX.play(440, 0.18, "triangle", 0.08, 760);
+  });
   UI.pauseBtn.addEventListener("click", togglePause);
   UI.muteBtn.addEventListener("click", () => {
     AudioFX.muted = !AudioFX.muted;
