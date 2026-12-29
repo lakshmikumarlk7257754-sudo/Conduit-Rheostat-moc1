@@ -78,10 +78,13 @@
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
-  // Lightweight Web Audio synthesizer for zero-dependency SFX
+  // Lightweight Web Audio synthesizer for zero-dependency SFX & industrial BGM
   const AudioFX = {
     ctx: null,
     muted: false,
+    bgmStarted: false,
+    bgmTimer: null,
+    bgmStep: 0,
     ensure() {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -90,6 +93,26 @@
       if (this.ctx && this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
       }
+      if (this.ctx && !this.bgmStarted) {
+        this.bgmStarted = true;
+        this.startBGM();
+      }
+    },
+    startBGM() {
+      const bassNotes = [55, 55, 65.41, 49, 55, 55, 73.42, 65.41];
+      this.bgmTimer = setInterval(() => {
+        if (this.muted || !this.ctx || state.mode !== "playing") return;
+        const freq = bassNotes[this.bgmStep % bassNotes.length];
+        this.play(freq, 0.22, "sawtooth", 0.025, freq * 0.98);
+        if (this.bgmStep % 2 === 0) {
+          // Subtle conveyor mechanical pulse
+          this.play(110 + (conveyors[0].speed % 40), 0.05, "triangle", 0.015);
+        }
+        this.bgmStep++;
+      }, 280);
+    },
+    click() {
+      this.play(720, 0.05, "sine", 0.05, 540);
     },
     play(freq, duration, type = "sine", gainVal = 0.08, slideTo = null) {
       if (this.muted) return;
@@ -1401,17 +1424,18 @@
     UI.soundBtn.textContent = AudioFX.muted ? "SOUND: OFF" : "SOUND: ON";
   }
 
-  UI.startBtn.addEventListener("click", startGame);
-  UI.howtoBtn.addEventListener("click", () => setMode("howto"));
-  UI.howtoBackBtn.addEventListener("click", () => setMode("start"));
-  UI.soundBtn.addEventListener("click", toggleMute);
-  UI.resumeBtn.addEventListener("click", togglePause);
-  UI.restartPauseBtn.addEventListener("click", startGame);
+  UI.startBtn.addEventListener("click", () => { AudioFX.click(); startGame(); });
+  UI.howtoBtn.addEventListener("click", () => { AudioFX.click(); setMode("howto"); });
+  UI.howtoBackBtn.addEventListener("click", () => { AudioFX.click(); setMode("start"); });
+  UI.soundBtn.addEventListener("click", () => { toggleMute(); AudioFX.click(); });
+  UI.resumeBtn.addEventListener("click", () => { AudioFX.click(); togglePause(); });
+  UI.restartPauseBtn.addEventListener("click", () => { AudioFX.click(); startGame(); });
   UI.menuPauseBtn.addEventListener("click", () => {
+    AudioFX.click();
     resetGame();
     setMode("start");
   });
-  UI.restartBtn.addEventListener("click", startGame);
+  UI.restartBtn.addEventListener("click", () => { AudioFX.click(); startGame(); });
   UI.continueBtn.addEventListener("click", () => {
     state.tier = 2;
     state.level2Elapsed = 0;
@@ -1429,13 +1453,14 @@
     setMode("playing");
     AudioFX.play(440, 0.18, "triangle", 0.08, 760);
   });
-  UI.finalRestartBtn.addEventListener("click", startGame);
+  UI.finalRestartBtn.addEventListener("click", () => { AudioFX.click(); startGame(); });
   UI.finalMenuBtn.addEventListener("click", () => {
+    AudioFX.click();
     resetGame();
     setMode("start");
   });
-  UI.pauseBtn.addEventListener("click", togglePause);
-  UI.muteBtn.addEventListener("click", toggleMute);
+  UI.pauseBtn.addEventListener("click", () => { AudioFX.click(); togglePause(); });
+  UI.muteBtn.addEventListener("click", () => { toggleMute(); AudioFX.click(); });
   UI.rhDecBtn.addEventListener("click", () => adjustSelectedResistance(-10));
   UI.rhIncBtn.addEventListener("click", () => adjustSelectedResistance(10));
   syncRheostatPanel();
