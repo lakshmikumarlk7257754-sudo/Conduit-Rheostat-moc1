@@ -124,6 +124,7 @@
     tier: 1,
     level1Completed: false,
     shake: 0,
+    transitionAlpha: 0,
     spawnTimer: 0,
     pickupTimer: 4,
     lastTime: 0,
@@ -246,6 +247,7 @@
     state.tier = 1;
     state.level1Completed = false;
     state.shake = 0;
+    state.transitionAlpha = 0.7;
     state.spawnTimer = 0.6;
     state.pickupTimer = 4.5;
 
@@ -273,6 +275,7 @@
     hazards = [];
     voltageSurges = [];
     surgeTimer = 3.5;
+    state.transitionAlpha = 0.85;
     pickups = [];
     particles = [];
     pulseRings = [];
@@ -506,6 +509,9 @@
 
     if (state.shake > 0) {
       state.shake = Math.max(0, state.shake - dt * 28);
+    }
+    if (state.transitionAlpha > 0) {
+      state.transitionAlpha = Math.max(0, state.transitionAlpha - dt * 1.4);
     }
 
     if (player.invuln > 0) {
@@ -929,7 +935,7 @@
       drawConveyor(conveyors[2]);
     }
 
-    // 4. Plasma conduits along left & right walls
+    // 4. Plasma conduits along left & right walls with animated energy nodes
     const drawConduit = (x, color) => {
       ctx.fillStyle = "#0b1320";
       ctx.fillRect(x, 40, 14, H - 80);
@@ -937,19 +943,21 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(x, 40, 14, H - 80);
 
-      const pulseY = 48 + ((timeSec * 120) % (H - 110));
-      ctx.save();
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = color;
-      ctx.fillRect(x + 4, pulseY, 6, 22);
-      ctx.restore();
+      for (let k = 0; k < 3; k++) {
+        const pulseY = 48 + ((timeSec * 120 + k * 170) % (H - 110));
+        ctx.save();
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = color;
+        ctx.fillRect(x + 4, pulseY, 6, 22);
+        ctx.restore();
+      }
     };
     drawConduit(22, "#00e5ff");
     drawConduit(W - 36, "#ff7b00");
 
-    // 5. Industrial machinery (corner transformer banks)
-    const drawTransformer = (x, y, accent) => {
+    // 5. Industrial machinery (corner transformer banks with rotating rotors)
+    const drawTransformer = (x, y, accent, dir) => {
       ctx.fillStyle = "#111a2b";
       ctx.fillRect(x, y, 58, 44);
       ctx.strokeStyle = "rgba(180, 210, 245, 0.25)";
@@ -960,6 +968,20 @@
       for (let i = 0; i < 4; i++) {
         ctx.fillRect(x + 6 + i * 12, y + 6, 7, 22);
       }
+      // Rotating turbine rotor
+      ctx.save();
+      ctx.translate(x + 20, y + 34);
+      ctx.rotate(timeSec * 2.4 * dir);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-6, 0);
+      ctx.lineTo(6, 0);
+      ctx.moveTo(0, -6);
+      ctx.lineTo(0, 6);
+      ctx.stroke();
+      ctx.restore();
+
       // Glowing energy indicator light
       ctx.save();
       ctx.shadowColor = accent;
@@ -970,10 +992,10 @@
       ctx.fill();
       ctx.restore();
     };
-    drawTransformer(52, 28, "#00e5ff");
-    drawTransformer(W - 110, 28, "#ff7b00");
-    drawTransformer(52, H - 72, "#ff7b00");
-    drawTransformer(W - 110, H - 72, "#00e5ff");
+    drawTransformer(52, 28, "#00e5ff", 1);
+    drawTransformer(W - 110, 28, "#ff7b00", -1);
+    drawTransformer(52, H - 72, "#ff7b00", -1);
+    drawTransformer(W - 110, H - 72, "#00e5ff", 1);
 
     // 6. Interactive Substation Control Panels
     for (const cp of controlPanels) {
@@ -1219,13 +1241,18 @@
     ctx.restore();
 
     // Particles
+    // Glowing electrical particles & sparks
+    ctx.save();
     for (const pt of particles) {
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.shadowColor = pt.color;
+      ctx.shadowBlur = 8;
       ctx.fillStyle = pt.color;
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
     ctx.globalAlpha = 1;
 
     // Continuously rotating spotlight cone lighting mask
@@ -1263,6 +1290,11 @@
     lightCtx.restore();
 
     ctx.drawImage(lightCanvas, 0, 0);
+
+    if (state.transitionAlpha > 0) {
+      ctx.fillStyle = `rgba(0, 229, 255, ${state.transitionAlpha * 0.25})`;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     // Level-specific warm-up / objective banner
     if (state.mode === "playing" && !state.level1Completed && state.elapsed < 10) {
@@ -1391,6 +1423,7 @@
     hazards = [];
     voltageSurges = [];
     surgeTimer = 3.5;
+    state.transitionAlpha = 0.85;
     state.lastTime = performance.now();
     syncHUD();
     setMode("playing");
