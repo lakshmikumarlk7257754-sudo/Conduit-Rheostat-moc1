@@ -456,20 +456,129 @@
     UI.bestValue.textContent = String(state.best);
   }
 
-  function drawGrid() {
-    ctx.strokeStyle = "rgba(0, 240, 255, 0.05)";
+  function drawSubstationEnvironment(timeSec) {
+    // 1. Metallic floor plating
+    ctx.fillStyle = "#080e18";
+    ctx.fillRect(0, 0, W, H);
+
+    const tile = 64;
+    ctx.strokeStyle = "rgba(130, 170, 220, 0.08)";
     ctx.lineWidth = 1;
-    const step = 48;
     ctx.beginPath();
-    for (let x = 0; x <= W; x += step) {
+    for (let x = 0; x <= W; x += tile) {
       ctx.moveTo(x, 0);
       ctx.lineTo(x, H);
     }
-    for (let y = 0; y <= H; y += step) {
+    for (let y = 0; y <= H; y += tile) {
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
     }
     ctx.stroke();
+
+    // Subtle floor rivets
+    ctx.fillStyle = "rgba(160, 195, 240, 0.12)";
+    for (let x = 8; x < W; x += tile) {
+      for (let y = 8; y < H; y += tile) {
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+
+    // 2. Relay trenches (recessed channels with glowing strips)
+    const drawTrench = (x, y, w, h, color) => {
+      ctx.fillStyle = "#03060b";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "rgba(255, 123, 0, 0.32)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = color;
+      if (w > h) {
+        ctx.fillRect(x + 8, y + h / 2 - 1, w - 16, 2);
+      } else {
+        ctx.fillRect(x + w / 2 - 1, y + 8, 2, h - 16);
+      }
+    };
+    drawTrench(140, 88, W - 280, 18, "rgba(0, 229, 255, 0.45)");
+    drawTrench(140, H - 106, W - 280, 18, "rgba(255, 123, 0, 0.45)");
+
+    // 3. Conveyor belts with animated treads & cargo objects
+    const drawConveyor = (x, y, w, h, dir) => {
+      ctx.fillStyle = "#0d1522";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "rgba(0, 229, 255, 0.25)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+
+      const offset = (timeSec * 40 * dir) % 24;
+      ctx.strokeStyle = "rgba(255, 183, 3, 0.28)";
+      ctx.beginPath();
+      for (let cx = x - 24; cx < x + w + 24; cx += 24) {
+        const px = cx + offset;
+        if (px >= x && px <= x + w) {
+          ctx.moveTo(px, y + 3);
+          ctx.lineTo(px + 8 * dir, y + h / 2);
+          ctx.lineTo(px, y + h - 3);
+        }
+      }
+      ctx.stroke();
+
+      // Cargo crate riding the conveyor
+      const cargoX = x + ((timeSec * 36 * (dir > 0 ? 1 : -1) + w * 10) % (w - 36)) + 8;
+      ctx.fillStyle = "#1b283d";
+      ctx.fillRect(cargoX, y + 4, 24, h - 8);
+      ctx.strokeStyle = "#ff7b00";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(cargoX, y + 4, 24, h - 8);
+      ctx.fillStyle = "#00e5ff";
+      ctx.fillRect(cargoX + 9, y + h / 2 - 2, 6, 4);
+    };
+    drawConveyor(170, 148, W - 340, 26, 1);
+    drawConveyor(170, H - 174, W - 340, 26, -1);
+
+    // 4. Plasma conduits along left & right walls
+    const drawConduit = (x, color) => {
+      ctx.fillStyle = "#0b1320";
+      ctx.fillRect(x, 40, 14, H - 80);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, 40, 14, H - 80);
+
+      const pulseY = 48 + ((timeSec * 120) % (H - 110));
+      ctx.save();
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = color;
+      ctx.fillRect(x + 4, pulseY, 6, 22);
+      ctx.restore();
+    };
+    drawConduit(22, "#00e5ff");
+    drawConduit(W - 36, "#ff7b00");
+
+    // 5. Industrial machinery (corner transformer banks)
+    const drawTransformer = (x, y, accent) => {
+      ctx.fillStyle = "#111a2b";
+      ctx.fillRect(x, y, 58, 44);
+      ctx.strokeStyle = "rgba(180, 210, 245, 0.25)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, 58, 44);
+      // Cooling fins
+      ctx.fillStyle = "#070c14";
+      for (let i = 0; i < 4; i++) {
+        ctx.fillRect(x + 6 + i * 12, y + 6, 7, 22);
+      }
+      // Glowing energy indicator light
+      ctx.save();
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(x + 48, y + 35, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawTransformer(52, 28, "#00e5ff");
+    drawTransformer(W - 110, 28, "#ff7b00");
+    drawTransformer(52, H - 72, "#ff7b00");
+    drawTransformer(W - 110, H - 72, "#00e5ff");
   }
 
   function render() {
@@ -483,7 +592,7 @@
       ctx.translate(sx, sy);
     }
 
-    drawGrid();
+    drawSubstationEnvironment(performance.now() * 0.001);
 
     // Pulse rings
     for (const r of pulseRings) {
