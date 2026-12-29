@@ -32,6 +32,24 @@
   const W = canvas.width;
   const H = canvas.height;
 
+  function resizeCanvas() {
+    const wrap = canvas.parentElement;
+    if (!wrap) return;
+    const rect = wrap.getBoundingClientRect();
+    const targetRatio = W / H;
+    const wrapRatio = rect.width / Math.max(1, rect.height);
+    if (wrapRatio > targetRatio) {
+      canvas.style.height = `${rect.height}px`;
+      canvas.style.width = `${Math.floor(rect.height * targetRatio)}px`;
+    } else {
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${Math.floor(rect.width / targetRatio)}px`;
+    }
+  }
+
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
   // Lightweight Web Audio synthesizer for zero-dependency SFX
   const AudioFX = {
     ctx: null,
