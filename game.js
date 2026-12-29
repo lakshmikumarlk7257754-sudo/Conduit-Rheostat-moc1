@@ -27,6 +27,11 @@
     victoryScore: document.getElementById("victory-score"),
     victoryTime: document.getElementById("victory-time"),
     continueBtn: document.getElementById("continue-btn"),
+    finalVictoryOverlay: document.getElementById("final-victory-overlay"),
+    finalVicScore: document.getElementById("final-vic-score"),
+    finalVicTime: document.getElementById("final-vic-time"),
+    finalRestartBtn: document.getElementById("final-restart-btn"),
+    finalMenuBtn: document.getElementById("final-menu-btn"),
     startBtn: document.getElementById("start-btn"),
     resumeBtn: document.getElementById("resume-btn"),
     restartPauseBtn: document.getElementById("restart-pause-btn"),
@@ -286,6 +291,7 @@
     UI.pauseOverlay.classList.toggle("active", nextMode === "paused");
     UI.gameoverOverlay.classList.toggle("active", nextMode === "gameover");
     UI.victoryOverlay.classList.toggle("active", nextMode === "victory");
+    UI.finalVictoryOverlay.classList.toggle("active", nextMode === "final_victory");
   }
 
   function startGame() {
@@ -471,6 +477,21 @@
       syncHUD();
       AudioFX.play(520, 0.25, "triangle", 0.09, 880);
       setMode("victory");
+      return;
+    }
+
+    if (state.level1Completed && state.level2Elapsed >= 150 && player.lives > 0) {
+      state.score += 1000;
+      const finalScore = Math.floor(state.score);
+      if (finalScore > state.best) {
+        state.best = finalScore;
+        localStorage.setItem(STORAGE_KEY, String(state.best));
+      }
+      UI.finalVicScore.textContent = String(finalScore);
+      UI.finalVicTime.textContent = `${state.elapsed.toFixed(1)}s`;
+      syncHUD();
+      AudioFX.play(660, 0.35, "triangle", 0.1, 990);
+      setMode("final_victory");
       return;
     }
 
@@ -1355,6 +1376,11 @@
     syncHUD();
     setMode("playing");
     AudioFX.play(440, 0.18, "triangle", 0.08, 760);
+  });
+  UI.finalRestartBtn.addEventListener("click", startGame);
+  UI.finalMenuBtn.addEventListener("click", () => {
+    resetGame();
+    setMode("start");
   });
   UI.pauseBtn.addEventListener("click", togglePause);
   UI.muteBtn.addEventListener("click", () => {
