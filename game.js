@@ -154,8 +154,26 @@
   let selectedRheostatId = "RH-1";
 
   const conveyors = [
-    { y: 148, dir: 1, offset: 0, cargoX: 200, speed: 82 },
-    { y: H - 174, dir: -1, offset: 0, cargoX: W - 260, speed: 94 },
+    {
+      y: 148,
+      dir: 1,
+      offset: 0,
+      speed: 82,
+      cargos: [
+        { x: 210, w: 28, h: 18, kind: "standard" },
+        { x: 480, w: 28, h: 18, kind: "volatile" },
+      ],
+    },
+    {
+      y: H - 174,
+      dir: -1,
+      offset: 0,
+      speed: 94,
+      cargos: [
+        { x: W - 260, w: 28, h: 18, kind: "volatile" },
+        { x: W - 520, w: 28, h: 18, kind: "standard" },
+      ],
+    },
   ];
 
   function syncRheostatPanel() {
@@ -456,13 +474,44 @@
     conveyors[0].speed = Math.round(120 - upperOhms * 1.02);
     conveyors[1].speed = Math.round(120 - lowerOhms * 1.02);
 
-    const convMinX = 178;
-    const convMaxX = W - 202;
+    const convMinX = 174;
+    const convMaxX = W - 204;
     for (const conv of conveyors) {
       conv.offset = (conv.offset + conv.speed * conv.dir * dt) % 24;
-      conv.cargoX += conv.speed * conv.dir * dt;
-      if (conv.cargoX > convMaxX) conv.cargoX = convMinX;
-      if (conv.cargoX < convMinX) conv.cargoX = convMaxX;
+      for (const cargo of conv.cargos) {
+        cargo.x += conv.speed * conv.dir * dt;
+        if (cargo.x > convMaxX) cargo.x = convMinX;
+        if (cargo.x < convMinX) cargo.x = convMaxX;
+
+        // Circle-vs-AABB collision detection with engineer sprite
+        const cy = conv.y + 4;
+        const closestX = Math.max(cargo.x, Math.min(player.x, cargo.x + cargo.w));
+        const closestY = Math.max(cy, Math.min(player.y, cy + cargo.h));
+        const dist = Math.hypot(player.x - closestX, player.y - closestY);
+
+        if (dist <= player.radius && player.invuln <= 0) {
+          if (cargo.kind === "volatile") {
+            player.integrity = Math.max(0, player.integrity - 20);
+            player.health = player.integrity;
+            player.invuln = 0.55;
+            state.shake = 12;
+            pulseRings.push({ x: player.x, y: player.y, radius: player.radius, maxRadius: 90, alpha: 1 });
+            spawnParticles(player.x, player.y, "#ff2a5f", 18, 230);
+            AudioFX.play(120, 0.25, "sawtooth", 0.11, 50);
+            syncHUD();
+            if (player.integrity <= 0) {
+              endGame();
+              return;
+            }
+          } else {
+            // Standard cargo bump
+            player.invuln = 0.25;
+            state.shake = 4;
+            spawnParticles(closestX, closestY, "#ffb703", 8, 120);
+            AudioFX.play(220, 0.08, "triangle", 0.06);
+          }
+        }
+      }
     }
 
     const speedFactor = player.damping ? 0.68 : 1;
@@ -694,14 +743,24 @@
       }
       ctx.stroke();
 
-      // Cargo crate riding the conveyor
-      ctx.fillStyle = "#1b283d";
-      ctx.fillRect(conv.cargoX, y + 4, 24, h - 8);
-      ctx.strokeStyle = "#ff7b00";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(conv.cargoX, y + 4, 24, h - 8);
-      ctx.fillStyle = "#00e5ff";
-      ctx.fillRect(conv.cargoX + 9, y + h / 2 - 2, 6, 4);
+      // Moving industrial cargo objects riding the conveyor
+      for (const cargo of conv.cargos) {
+        const cy = y + 4;
+        const isVolatile = cargo.kind === "volatile";
+        ctx.save();
+        ctx.fillStyle = isVolatile ? "#2b121c" : "#1b283d";
+        ctx.fillRect(cargo.x, cy, cargo.w, cargo.h);
+        ctx.strokeStyle = isVolatile ? "#ff2a5f" : "#ff7b00";
+        ctx.lineWidth = isVolatile ? 2 : 1.5;
+        if (isVolatile) {
+          ctx.shadowColor = "#ff2a5f";
+          ctx.shadowBlur = 10;
+        }
+        ctx.strokeRect(cargo.x, cy, cargo.w, cargo.h);
+        ctx.fillStyle = isVolatile ? "#ff2a5f" : "#00e5ff";
+        ctx.fillRect(cargo.x + cargo.w / 2 - 4, cy + cargo.h / 2 - 2, 8, 4);
+        ctx.restore();
+      }
 
       // Live conveyor speed indicator
       ctx.fillStyle = conv.speed > 75 ? "#00e5ff" : conv.speed > 45 ? "#ffb703" : "#ff7b00";
