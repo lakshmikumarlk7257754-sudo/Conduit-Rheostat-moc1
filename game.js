@@ -165,6 +165,7 @@
     { id: "RH-1", key: "1", x: 240, y: 225, conveyorY: 161, stateIndex: 0, ohms: 25 },
     { id: "RH-2", key: "2", x: W / 2, y: 225, conveyorY: 161, stateIndex: 1, ohms: 50 },
     { id: "RH-3", key: "3", x: W - 240, y: H - 225, conveyorY: H - 161, stateIndex: 0, ohms: 25 },
+    { id: "RH-4", key: "4", x: 240, y: H - 225, conveyorY: H / 2, stateIndex: 1, ohms: 50, level2Only: true },
   ];
   let selectedRheostatId = "RH-1";
 
@@ -187,6 +188,17 @@
       cargos: [
         { x: W - 260, w: 28, h: 18, kind: "volatile" },
         { x: W - 520, w: 28, h: 18, kind: "standard" },
+      ],
+    },
+    {
+      y: H / 2 - 13,
+      dir: 1,
+      offset: 0,
+      speed: 88,
+      level2Only: true,
+      cargos: [
+        { x: 300, w: 28, h: 18, kind: "volatile" },
+        { x: 600, w: 28, h: 18, kind: "volatile" },
       ],
     },
   ];
@@ -432,7 +444,8 @@
 
   function update(dt) {
     state.elapsed += dt;
-    spotlightAngle = (spotlightAngle + dt * 0.65) % (Math.PI * 2);
+    const isLevel2 = state.level1Completed;
+    spotlightAngle = (spotlightAngle + dt * (isLevel2 ? 0.95 : 0.65)) % (Math.PI * 2);
 
     if (!state.level1Completed && state.elapsed >= 120 && player.lives > 0) {
       state.level1Completed = true;
@@ -516,12 +529,15 @@
     // Update conveyor belt speeds from connected rheostat resistance (higher ohms = slower speed)
     const upperOhms = (rheostats[0].ohms + rheostats[1].ohms) / 2;
     const lowerOhms = rheostats[2].ohms;
-    conveyors[0].speed = Math.round(120 - upperOhms * 1.02);
-    conveyors[1].speed = Math.round(120 - lowerOhms * 1.02);
+    const midOhms = rheostats[3].ohms;
+    conveyors[0].speed = Math.round((isLevel2 ? 136 : 120) - upperOhms * 1.02);
+    conveyors[1].speed = Math.round((isLevel2 ? 136 : 120) - lowerOhms * 1.02);
+    conveyors[2].speed = Math.round(140 - midOhms * 1.05);
 
     const convMinX = 174;
     const convMaxX = W - 204;
     for (const conv of conveyors) {
+      if (conv.level2Only && !isLevel2) continue;
       conv.offset = (conv.offset + conv.speed * conv.dir * dt) % 24;
       for (const cargo of conv.cargos) {
         cargo.x += conv.speed * conv.dir * dt;
@@ -769,6 +785,10 @@
     };
     drawTrench(140, 88, W - 280, 18, "rgba(0, 229, 255, 0.45)");
     drawTrench(140, H - 106, W - 280, 18, "rgba(255, 123, 0, 0.45)");
+    if (state.level1Completed) {
+      drawTrench(116, 110, 18, H - 220, "rgba(255, 42, 95, 0.45)");
+      drawTrench(W - 134, 110, 18, H - 220, "rgba(0, 229, 255, 0.45)");
+    }
 
     // 3. Conveyor belts with animated treads, cargo objects, and live speed readout
     const drawConveyor = (conv) => {
@@ -822,6 +842,9 @@
     };
     drawConveyor(conveyors[0]);
     drawConveyor(conveyors[1]);
+    if (state.level1Completed) {
+      drawConveyor(conveyors[2]);
+    }
 
     // 4. Plasma conduits along left & right walls
     const drawConduit = (x, color) => {
@@ -901,6 +924,7 @@
 
     // 7. Plasma-Conduit Rheostat Assemblies connected to Conveyor Belts
     for (const rh of rheostats) {
+      if (rh.level2Only && !state.level1Completed) continue;
       const mode = RESISTANCE_STATES[rh.stateIndex];
       const color = RESISTANCE_COLORS[mode];
       const isSelected = rh.id === selectedRheostatId;
@@ -1105,8 +1129,8 @@
     // Rotating spotlight cone from substation center
     const sx = W / 2;
     const sy = H / 2;
-    const coneRange = 520;
-    const halfSpread = 0.44;
+    const coneRange = state.level1Completed ? 460 : 520;
+    const halfSpread = state.level1Completed ? 0.36 : 0.44;
     const coneGrad = lightCtx.createRadialGradient(sx, sy, 20, sx, sy, coneRange);
     coneGrad.addColorStop(0, "rgba(0, 0, 0, 1)");
     coneGrad.addColorStop(0.75, "rgba(0, 0, 0, 0.85)");
@@ -1163,9 +1187,10 @@
     keys.add(e.code);
     if (e.code === "KeyP" || e.code === "Escape") {
       togglePause();
-    } else if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
+    } else if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3" || e.code === "Digit4") {
       const idx = Number(e.code.replace("Digit", "")) - 1;
-      if (rheostats[idx]) selectAndCycleRheostat(rheostats[idx]);
+      const rh = rheostats[idx];
+      if (rh && (!rh.level2Only || state.level1Completed)) selectAndCycleRheostat(rh);
     } else if (e.code === "Minus" || e.code === "BracketLeft") {
       adjustSelectedResistance(-10);
     } else if (e.code === "Equal" || e.code === "BracketRight") {
