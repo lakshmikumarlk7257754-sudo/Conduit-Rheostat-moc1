@@ -110,6 +110,7 @@
     score: 0,
     best: Number(localStorage.getItem(STORAGE_KEY) || 0),
     elapsed: 0,
+    level2Elapsed: 0,
     tier: 1,
     level1Completed: false,
     shake: 0,
@@ -229,6 +230,7 @@
   function resetGame() {
     state.score = 0;
     state.elapsed = 0;
+    state.level2Elapsed = 0;
     state.tier = 1;
     state.level1Completed = false;
     state.shake = 0;
@@ -445,6 +447,9 @@
   function update(dt) {
     state.elapsed += dt;
     const isLevel2 = state.level1Completed;
+    if (isLevel2) {
+      state.level2Elapsed += dt;
+    }
     spotlightAngle = (spotlightAngle + dt * (isLevel2 ? 0.95 : 0.65)) % (Math.PI * 2);
 
     if (!state.level1Completed && state.elapsed >= 120 && player.lives > 0) {
@@ -734,9 +739,12 @@
     UI.chargeText.textContent = `${chgPct}%`;
 
     const level1Remaining = Math.max(0, 120 - state.elapsed);
-    UI.tierValue.textContent = String(state.tier);
+    const level2Remaining = Math.max(0, 150 - state.level2Elapsed);
+    UI.tierValue.textContent = state.level1Completed ? "2" : "1";
     UI.convSpeedValue.textContent = `${conveyors[0].speed}`;
-    UI.timerValue.textContent = state.elapsed < 120 ? `${level1Remaining.toFixed(1)}s` : `${state.elapsed.toFixed(1)}s`;
+    UI.timerValue.textContent = state.level1Completed
+      ? `${level2Remaining.toFixed(1)}s`
+      : `${level1Remaining.toFixed(1)}s`;
     UI.livesValue.textContent = String(player.lives);
     UI.scoreValue.textContent = String(Math.floor(state.score));
     UI.bestValue.textContent = String(state.best);
@@ -1145,8 +1153,8 @@
 
     ctx.drawImage(lightCanvas, 0, 0);
 
-    // Level 1 beginner warm-up banner before surges begin
-    if (state.mode === "playing" && state.elapsed < 10) {
+    // Level-specific warm-up / objective banner
+    if (state.mode === "playing" && !state.level1Completed && state.elapsed < 10) {
       const remaining = Math.ceil(10 - state.elapsed);
       ctx.save();
       ctx.fillStyle = "rgba(8, 14, 24, 0.86)";
@@ -1162,6 +1170,25 @@
       ctx.textAlign = "center";
       ctx.fillText(
         `LEVEL 1 OBJECTIVE: Survive 120s & prevent cargo collisions | Adjust [1-3]/[-/+]/[E] | Surges in ${remaining}s`,
+        W / 2,
+        34
+      );
+      ctx.restore();
+    } else if (state.mode === "playing" && state.level1Completed && state.level2Elapsed < 10) {
+      ctx.save();
+      ctx.fillStyle = "rgba(24, 10, 14, 0.88)";
+      ctx.strokeStyle = "#ff7b00";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 310, 14, 620, 32, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#eaf4ff";
+      ctx.font = "bold 11px Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        `LEVEL 2 OBJECTIVE: Survive 150s with 2 lives | Control 3 conveyors [1-4]/[-/+]/[E]`,
         W / 2,
         34
       );
@@ -1231,6 +1258,10 @@
   UI.restartBtn.addEventListener("click", startGame);
   UI.continueBtn.addEventListener("click", () => {
     state.tier = 2;
+    state.level2Elapsed = 0;
+    player.lives = 2;
+    player.integrity = 100;
+    player.health = 100;
     player.heat = 0;
     player.overheated = false;
     hazards = [];
