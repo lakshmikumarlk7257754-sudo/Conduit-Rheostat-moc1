@@ -544,11 +544,13 @@
     player.trail.push({ x: player.x, y: player.y });
     if (player.trail.length > 14) player.trail.shift();
 
-    // Spawning
-    state.spawnTimer -= dt;
-    if (state.spawnTimer <= 0) {
-      spawnHazard();
-      state.spawnTimer = Math.max(0.22, 1.05 - state.tier * 0.09);
+    // Spawning (Level 1 has a 10s beginner warm-up before electrical surges begin)
+    if (state.elapsed >= 10) {
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        spawnHazard();
+        state.spawnTimer = Math.max(0.22, 1.05 - state.tier * 0.09);
+      }
     }
 
     state.pickupTimer -= dt;
@@ -1047,6 +1049,29 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // Level 1 beginner warm-up banner before surges begin
+    if (state.mode === "playing" && state.elapsed < 10) {
+      const remaining = Math.ceil(10 - state.elapsed);
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 14, 24, 0.86)";
+      ctx.strokeStyle = "#00e5ff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 310, 14, 620, 32, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#eaf4ff";
+      ctx.font = "bold 11px Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        `LEVEL 1: Adjust Rheostat [1-3] / [-/+] / [E] to slow conveyors & dodge volatile cargo | Surges in ${remaining}s`,
+        W / 2,
+        34
+      );
+      ctx.restore();
+    }
 
     ctx.restore();
   }
