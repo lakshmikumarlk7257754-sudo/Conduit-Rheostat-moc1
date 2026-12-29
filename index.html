@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conduit Rheostat — Survival</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-bar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>CONDUIT RHEOSTAT</h1>
+      </div>
+
+      <div class="hud-metrics">
+        <div class="metric-card">
+          <span class="metric-label">INTEGRITY</span>
+          <div class="bar-track">
+            <div id="integrity-bar" class="bar-fill integrity"></div>
+          </div>
+          <span id="integrity-text" class="metric-value">100%</span>
+        </div>
+
+        <div class="metric-card">
+          <span class="metric-label">RHEOSTAT HEAT</span>
+          <div class="bar-track">
+            <div id="heat-bar" class="bar-fill heat"></div>
+          </div>
+          <span id="heat-text" class="metric-value">0%</span>
+        </div>
+
+        <div class="metric-card">
+          <span class="metric-label">DISCHARGE</span>
+          <div class="bar-track">
+            <div id="charge-bar" class="bar-fill charge"></div>
+          </div>
+          <span id="charge-text" class="metric-value">0%</span>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-pill">
+          <span class="stat-label">TIER</span>
+          <span id="tier-value" class="stat-num">1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">SCORE</span>
+          <span id="score-value" class="stat-num">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">BEST</span>
+          <span id="best-value" class="stat-num">0</span>
+        </div>
+        <button id="mute-btn" class="icon-btn" type="button" title="Toggle Audio">SFX: ON</button>
+        <button id="pause-btn" class="icon-btn" type="button" title="Pause (P)">PAUSE</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="game-canvas" width="960" height="600"></canvas>
+
+      <!-- Start Overlay -->
+      <section id="start-overlay" class="overlay active">
+        <div class="panel">
+          <p class="eyebrow">GRID SURVIVAL PROTOCOL</p>
+          <h2>CONDUIT RHEOSTAT</h2>
+          <p class="subtitle">
+            Navigate the high-voltage conduit matrix. Engage your <strong>Rheostat Dampener</strong>
+            to absorb incoming arcs into Discharge energy—without overheating your core.
+          </p>
+
+          <div class="controls-grid">
+            <div class="control-item">
+              <kbd>WASD</kbd> / <kbd>Arrows</kbd>
+              <span>Move Core</span>
+            </div>
+            <div class="control-item">
+              <kbd>Space</kbd> / <kbd>Click</kbd>
+              <span>Engage Dampener</span>
+            </div>
+            <div class="control-item">
+              <kbd>E</kbd> / <kbd>Right-Click</kbd>
+              <span>EMP Discharge (100%)</span>
+            </div>
+            <div class="control-item">
+              <kbd>P</kbd> / <kbd>Esc</kbd>
+              <span>Pause Simulation</span>
+            </div>
+          </div>
+
+          <button id="start-btn" class="primary-btn" type="button">INITIALIZE CORE</button>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="pause-overlay" class="overlay">
+        <div class="panel compact">
+          <p class="eyebrow">SYSTEM SUSPENDED</p>
+          <h2>PAUSED</h2>
+          <div class="btn-row">
+            <button id="resume-btn" class="primary-btn" type="button">RESUME</button>
+            <button id="restart-pause-btn" class="secondary-btn" type="button">RESTART</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="gameover-overlay" class="overlay">
+        <div class="panel compact">
+          <p class="eyebrow danger">CORE BREACH DETECTED</p>
+          <h2>SYSTEM OFFLINE</h2>
+          <div class="summary-grid">
+            <div>
+              <span class="summary-label">FINAL SCORE</span>
+              <strong id="final-score">0</strong>
+            </div>
+            <div>
+              <span class="summary-label">SURVIVAL TIME</span>
+              <strong id="final-time">0.0s</strong>
+            </div>
+            <div>
+              <span class="summary-label">PEAK TIER</span>
+              <strong id="final-tier">1</strong>
+            </div>
+          </div>
+          <button id="restart-btn" class="primary-btn" type="button">REBOOT CORE</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

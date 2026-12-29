@@ -1,0 +1,608 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const UI = {
+    integrityBar: document.getElementById("integrity-bar"),
+    integrityText: document.getElementById("integrity-text"),
+    heatBar: document.getElementById("heat-bar"),
+    heatText: document.getElementById("heat-text"),
+    chargeBar: document.getElementById("charge-bar"),
+    chargeText: document.getElementById("charge-text"),
+    tierValue: document.getElementById("tier-value"),
+    scoreValue: document.getElementById("score-value"),
+    bestValue: document.getElementById("best-value"),
+    finalScore: document.getElementById("final-score"),
+    finalTime: document.getElementById("final-time"),
+    finalTier: document.getElementById("final-tier"),
+    startOverlay: document.getElementById("start-overlay"),
+    pauseOverlay: document.getElementById("pause-overlay"),
+    gameoverOverlay: document.getElementById("gameover-overlay"),
+    startBtn: document.getElementById("start-btn"),
+    resumeBtn: document.getElementById("resume-btn"),
+    restartPauseBtn: document.getElementById("restart-pause-btn"),
+    restartBtn: document.getElementById("restart-btn"),
+    pauseBtn: document.getElementById("pause-btn"),
+    muteBtn: document.getElementById("mute-btn"),
+  };
+
+  const STORAGE_KEY = "conduit_rheostat_best_v1";
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // Lightweight Web Audio synthesizer for zero-dependency SFX
+  const AudioFX = {
+    ctx: null,
+    muted: false,
+    ensure() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+    play(freq, duration, type = "sine", gainVal = 0.08, slideTo = null) {
+      if (this.muted) return;
+      this.ensure();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+      }
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    },
+  };
+
+  const keys = new Set();
+  const mouse = { down: false };
+
+  const state = {
+    mode: "start", // start | playing | paused | gameover
+    score: 0,
+    best: Number(localStorage.getItem(STORAGE_KEY) || 0),
+    elapsed: 0,
+    tier: 1,
+    shake: 0,
+    spawnTimer: 0,
+    pickupTimer: 4,
+    lastTime: 0,
+  };
+
+  const player = {
+    x: W / 2,
+    y: H / 2,
+    vx: 0,
+    vy: 0,
+    radius: 15,
+    baseSpeed: 290,
+    integrity: 100,
+    heat: 0,
+    overheated: false,
+    charge: 0,
+    damping: false,
+    invuln: 0,
+    trail: [],
+  };
+
+  let hazards = [];
+  let pickups = [];
+  let particles = [];
+  let pulseRings = [];
+
+  UI.bestValue.textContent = String(state.best);
+
+  function resetGame() {
+    state.score = 0;
+    state.elapsed = 0;
+    state.tier = 1;
+    state.shake = 0;
+    state.spawnTimer = 0.6;
+    state.pickupTimer = 4.5;
+
+    player.x = W / 2;
+    player.y = H / 2;
+    player.vx = 0;
+    player.vy = 0;
+    player.integrity = 100;
+    player.heat = 0;
+    player.overheated = false;
+    player.charge = 0;
+    player.damping = false;
+    player.invuln = 0;
+    player.trail = [];
+
+    hazards = [];
+    pickups = [];
+    particles = [];
+    pulseRings = [];
+    syncHUD();
+  }
+
+  function setMode(nextMode) {
+    state.mode = nextMode;
+    UI.startOverlay.classList.toggle("active", nextMode === "start");
+    UI.pauseOverlay.classList.toggle("active", nextMode === "paused");
+    UI.gameoverOverlay.classList.toggle("active", nextMode === "gameover");
+  }
+
+  function startGame() {
+    AudioFX.ensure();
+    resetGame();
+    setMode("playing");
+    AudioFX.play(320, 0.18, "triangle", 0.08, 640);
+  }
+
+  function togglePause() {
+    if (state.mode === "playing") {
+      setMode("paused");
+    } else if (state.mode === "paused") {
+      state.lastTime = performance.now();
+      setMode("playing");
+    }
+  }
+
+  function spawnParticles(x, y, color, count = 12, speed = 170) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const mag = (0.3 + Math.random() * 0.7) * speed;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * mag,
+        vy: Math.sin(angle) * mag,
+        life: 0.35 + Math.random() * 0.3,
+        maxLife: 0.65,
+        radius: 2 + Math.random() * 2.5,
+        color,
+      });
+    }
+  }
+
+  function spawnHazard() {
+    const edge = Math.floor(Math.random() * 4);
+    let x = 0;
+    let y = 0;
+    if (edge === 0) {
+      x = Math.random() * W;
+      y = -20;
+    } else if (edge === 1) {
+      x = W + 20;
+      y = Math.random() * H;
+    } else if (edge === 2) {
+      x = Math.random() * W;
+      y = H + 20;
+    } else {
+      x = -20;
+      y = Math.random() * H;
+    }
+
+    const roll = Math.random();
+    const isSeeker = state.tier >= 2 && roll < 0.28;
+    const isHeavy = state.tier >= 3 && roll >= 0.28 && roll < 0.45;
+
+    const dx = player.x - x;
+    const dy = player.y - y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const baseSpeed = 145 + state.tier * 22 + Math.random() * 45;
+
+    hazards.push({
+      x,
+      y,
+      vx: (dx / dist) * baseSpeed,
+      vy: (dy / dist) * baseSpeed,
+      speed: baseSpeed,
+      radius: isHeavy ? 14 : isSeeker ? 10 : 8,
+      kind: isSeeker ? "seeker" : isHeavy ? "heavy" : "arc",
+      color: isSeeker ? "#ffb703" : isHeavy ? "#ff2a5f" : "#ff5c8a",
+      life: 12,
+    });
+  }
+
+  function spawnPickup() {
+    const isCoolant = Math.random() < 0.55;
+    pickups.push({
+      x: 60 + Math.random() * (W - 120),
+      y: 60 + Math.random() * (H - 120),
+      radius: 10,
+      kind: isCoolant ? "coolant" : "capacitor",
+      color: isCoolant ? "#00e676" : "#00f0ff",
+      pulse: 0,
+      life: 10,
+    });
+  }
+
+  function triggerDischarge() {
+    if (state.mode !== "playing" || player.charge < 100) return;
+    player.charge = 0;
+    state.shake = 12;
+    pulseRings.push({ x: player.x, y: player.y, radius: player.radius, maxRadius: 230, alpha: 1 });
+    AudioFX.play(520, 0.35, "sawtooth", 0.1, 110);
+
+    let cleared = 0;
+    hazards = hazards.filter((h) => {
+      const d = Math.hypot(h.x - player.x, h.y - player.y);
+      if (d <= 230) {
+        cleared++;
+        spawnParticles(h.x, h.y, "#00f0ff", 10, 210);
+        return false;
+      }
+      return true;
+    });
+
+    state.score += cleared * 35 + 50;
+  }
+
+  function update(dt) {
+    state.elapsed += dt;
+    state.tier = 1 + Math.floor(state.elapsed / 18);
+    state.score += dt * (8 + state.tier * 2);
+
+    if (state.shake > 0) {
+      state.shake = Math.max(0, state.shake - dt * 28);
+    }
+
+    if (player.invuln > 0) {
+      player.invuln = Math.max(0, player.invuln - dt);
+    }
+
+    // Dampener & heat management
+    const wantsDamp = keys.has("Space") || mouse.down;
+    if (wantsDamp && !player.overheated) {
+      player.damping = true;
+      player.heat = Math.min(100, player.heat + dt * 38);
+      if (player.heat >= 100) {
+        player.overheated = true;
+        player.damping = false;
+        AudioFX.play(150, 0.25, "square", 0.08, 70);
+      }
+    } else {
+      player.damping = false;
+      player.heat = Math.max(0, player.heat - dt * (player.overheated ? 26 : 32));
+      if (player.overheated && player.heat <= 25) {
+        player.overheated = false;
+      }
+    }
+
+    // Movement
+    let mx = 0;
+    let my = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp")) my -= 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) my += 1;
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1;
+    if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1;
+
+    if (mx !== 0 || my !== 0) {
+      const len = Math.hypot(mx, my);
+      mx /= len;
+      my /= len;
+    }
+
+    const speedFactor = player.damping ? 0.68 : 1;
+    player.vx = mx * player.baseSpeed * speedFactor;
+    player.vy = my * player.baseSpeed * speedFactor;
+    player.x = Math.max(player.radius + 8, Math.min(W - player.radius - 8, player.x + player.vx * dt));
+    player.y = Math.max(player.radius + 8, Math.min(H - player.radius - 8, player.y + player.vy * dt));
+
+    player.trail.push({ x: player.x, y: player.y });
+    if (player.trail.length > 14) player.trail.shift();
+
+    // Spawning
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+      spawnHazard();
+      state.spawnTimer = Math.max(0.22, 1.05 - state.tier * 0.09);
+    }
+
+    state.pickupTimer -= dt;
+    if (state.pickupTimer <= 0) {
+      if (pickups.length < 3) spawnPickup();
+      state.pickupTimer = 5.5 + Math.random() * 2.5;
+    }
+
+    // Update hazards
+    const dampRadius = player.radius + 18;
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      const h = hazards[i];
+      h.life -= dt;
+
+      if (h.kind === "seeker") {
+        const dx = player.x - h.x;
+        const dy = player.y - h.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const steer = 2.2 * dt;
+        h.vx += ((dx / dist) * h.speed - h.vx) * steer;
+        h.vy += ((dy / dist) * h.speed - h.vy) * steer;
+      }
+
+      h.x += h.vx * dt;
+      h.y += h.vy * dt;
+
+      const distToPlayer = Math.hypot(h.x - player.x, h.y - player.y);
+
+      if (player.damping && distToPlayer <= dampRadius + h.radius) {
+        // Absorbed by Rheostat Dampener
+        player.charge = Math.min(100, player.charge + (h.kind === "heavy" ? 22 : 14));
+        state.score += h.kind === "heavy" ? 45 : 25;
+        spawnParticles(h.x, h.y, "#00f0ff", 10, 160);
+        AudioFX.play(680, 0.08, "sine", 0.06, 920);
+        hazards.splice(i, 1);
+        continue;
+      }
+
+      if (distToPlayer <= player.radius + h.radius && player.invuln <= 0) {
+        const dmg = h.kind === "heavy" ? 24 : 15;
+        player.integrity = Math.max(0, player.integrity - dmg);
+        player.invuln = 0.45;
+        state.shake = 10;
+        spawnParticles(player.x, player.y, "#ff2a5f", 16, 220);
+        AudioFX.play(140, 0.22, "sawtooth", 0.1, 55);
+        hazards.splice(i, 1);
+
+        if (player.integrity <= 0) {
+          endGame();
+          return;
+        }
+        continue;
+      }
+
+      if (h.life <= 0 || h.x < -60 || h.x > W + 60 || h.y < -60 || h.y > H + 60) {
+        hazards.splice(i, 1);
+      }
+    }
+
+    // Update pickups
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const p = pickups[i];
+      p.life -= dt;
+      p.pulse += dt * 4;
+      const d = Math.hypot(p.x - player.x, p.y - player.y);
+      if (d <= player.radius + p.radius + 4) {
+        if (p.kind === "coolant") {
+          player.heat = Math.max(0, player.heat - 35);
+          player.integrity = Math.min(100, player.integrity + 12);
+          player.overheated = false;
+        } else {
+          player.charge = Math.min(100, player.charge + 35);
+          state.score += 40;
+        }
+        spawnParticles(p.x, p.y, p.color, 12, 140);
+        AudioFX.play(540, 0.12, "triangle", 0.07, 880);
+        pickups.splice(i, 1);
+        continue;
+      }
+      if (p.life <= 0) pickups.splice(i, 1);
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.life -= dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.94;
+      pt.vy *= 0.94;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update pulse rings
+    for (let i = pulseRings.length - 1; i >= 0; i--) {
+      const r = pulseRings[i];
+      r.radius += dt * 520;
+      r.alpha = Math.max(0, 1 - r.radius / r.maxRadius);
+      if (r.radius >= r.maxRadius) pulseRings.splice(i, 1);
+    }
+
+    syncHUD();
+  }
+
+  function endGame() {
+    const finalScore = Math.floor(state.score);
+    if (finalScore > state.best) {
+      state.best = finalScore;
+      localStorage.setItem(STORAGE_KEY, String(state.best));
+    }
+    syncHUD();
+    UI.finalScore.textContent = String(finalScore);
+    UI.finalTime.textContent = `${state.elapsed.toFixed(1)}s`;
+    UI.finalTier.textContent = String(state.tier);
+    setMode("gameover");
+  }
+
+  function syncHUD() {
+    const intPct = Math.round(player.integrity);
+    const heatPct = Math.round(player.heat);
+    const chgPct = Math.round(player.charge);
+
+    UI.integrityBar.style.width = `${intPct}%`;
+    UI.integrityText.textContent = `${intPct}%`;
+    UI.heatBar.style.width = `${heatPct}%`;
+    UI.heatText.textContent = player.overheated ? "OVH!" : `${heatPct}%`;
+    UI.chargeBar.style.width = `${chgPct}%`;
+    UI.chargeText.textContent = `${chgPct}%`;
+
+    UI.tierValue.textContent = String(state.tier);
+    UI.scoreValue.textContent = String(Math.floor(state.score));
+    UI.bestValue.textContent = String(state.best);
+  }
+
+  function drawGrid() {
+    ctx.strokeStyle = "rgba(0, 240, 255, 0.05)";
+    ctx.lineWidth = 1;
+    const step = 48;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += step) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+    }
+    for (let y = 0; y <= H; y += step) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+    }
+    ctx.stroke();
+  }
+
+  function render() {
+    ctx.save();
+    ctx.fillStyle = "#04070d";
+    ctx.fillRect(0, 0, W, H);
+
+    if (state.shake > 0) {
+      const sx = (Math.random() - 0.5) * state.shake;
+      const sy = (Math.random() - 0.5) * state.shake;
+      ctx.translate(sx, sy);
+    }
+
+    drawGrid();
+
+    // Pulse rings
+    for (const r of pulseRings) {
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(0, 240, 255, ${r.alpha})`;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+
+    // Pickups
+    for (const p of pickups) {
+      const glow = 10 + Math.sin(p.pulse) * 3;
+      ctx.save();
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = glow;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Hazards
+    for (const h of hazards) {
+      ctx.save();
+      ctx.shadowColor = h.color;
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = h.color;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Player trail
+    for (let i = 0; i < player.trail.length; i++) {
+      const t = player.trail[i];
+      const alpha = ((i + 1) / player.trail.length) * 0.25;
+      ctx.fillStyle = `rgba(0, 240, 255, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, player.radius * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rheostat Dampener field
+    if (player.damping) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius + 18, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.85)";
+      ctx.fillStyle = "rgba(0, 240, 255, 0.12)";
+      ctx.lineWidth = 2.5;
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Player core
+    ctx.save();
+    const coreColor = player.overheated
+      ? "#ff2a5f"
+      : player.invuln > 0 && Math.floor(player.invuln * 20) % 2 === 0
+      ? "#ffffff"
+      : "#00f0ff";
+    ctx.shadowColor = coreColor;
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = coreColor;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#04070d";
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Particles
+    for (const pt of particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+    state.lastTime = now;
+
+    if (state.mode === "playing") {
+      update(dt);
+    }
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Input listeners
+  window.addEventListener("keydown", (e) => {
+    keys.add(e.code);
+    if (e.code === "KeyP" || e.code === "Escape") {
+      togglePause();
+    } else if (e.code === "KeyE") {
+      triggerDischarge();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (e.button === 0) mouse.down = true;
+    if (e.button === 2) triggerDischarge();
+  });
+
+  window.addEventListener("mouseup", (e) => {
+    if (e.button === 0) mouse.down = false;
+  });
+
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  UI.startBtn.addEventListener("click", startGame);
+  UI.resumeBtn.addEventListener("click", togglePause);
+  UI.restartPauseBtn.addEventListener("click", startGame);
+  UI.restartBtn.addEventListener("click", startGame);
+  UI.pauseBtn.addEventListener("click", togglePause);
+  UI.muteBtn.addEventListener("click", () => {
+    AudioFX.muted = !AudioFX.muted;
+    UI.muteBtn.textContent = AudioFX.muted ? "SFX: OFF" : "SFX: ON";
+  });
+
+  state.lastTime = performance.now();
+  requestAnimationFrame(loop);
+})();
