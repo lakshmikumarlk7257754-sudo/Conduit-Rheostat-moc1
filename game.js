@@ -26,6 +26,11 @@
     restartBtn: document.getElementById("restart-btn"),
     pauseBtn: document.getElementById("pause-btn"),
     muteBtn: document.getElementById("mute-btn"),
+    rhStationLabel: document.getElementById("rh-station-label"),
+    rhLed: document.getElementById("rh-led"),
+    rhOhmValue: document.getElementById("rh-ohm-value"),
+    rhDecBtn: document.getElementById("rh-dec-btn"),
+    rhIncBtn: document.getElementById("rh-inc-btn"),
   };
 
   const STORAGE_KEY = "conduit_rheostat_best_v1";
@@ -142,11 +147,32 @@
   };
 
   const rheostats = [
-    { id: "RH-1", key: "1", x: 240, y: 225, conveyorY: 161, stateIndex: 0 },
-    { id: "RH-2", key: "2", x: W / 2, y: 225, conveyorY: 161, stateIndex: 1 },
-    { id: "RH-3", key: "3", x: W - 240, y: H - 225, conveyorY: H - 161, stateIndex: 0 },
+    { id: "RH-1", key: "1", x: 240, y: 225, conveyorY: 161, stateIndex: 0, ohms: 25 },
+    { id: "RH-2", key: "2", x: W / 2, y: 225, conveyorY: 161, stateIndex: 1, ohms: 50 },
+    { id: "RH-3", key: "3", x: W - 240, y: H - 225, conveyorY: H - 161, stateIndex: 0, ohms: 25 },
   ];
   let selectedRheostatId = "RH-1";
+
+  function syncRheostatPanel() {
+    const rh = rheostats.find((r) => r.id === selectedRheostatId) || rheostats[0];
+    const mode = RESISTANCE_STATES[rh.stateIndex];
+    const color = RESISTANCE_COLORS[mode];
+    UI.rhStationLabel.textContent = rh.id;
+    UI.rhOhmValue.textContent = `${rh.ohms} Ω`;
+    UI.rhLed.style.background = color;
+    UI.rhLed.style.boxShadow = `0 0 8px ${color}`;
+  }
+
+  function adjustSelectedResistance(delta) {
+    const rh = rheostats.find((r) => r.id === selectedRheostatId) || rheostats[0];
+    rh.ohms = Math.max(10, Math.min(100, rh.ohms + delta));
+    rh.stateIndex = rh.ohms < 35 ? 0 : rh.ohms <= 70 ? 1 : 2;
+    const mode = RESISTANCE_STATES[rh.stateIndex];
+    const color = RESISTANCE_COLORS[mode];
+    syncRheostatPanel();
+    spawnParticles(rh.x, rh.y, color, 8, 120);
+    AudioFX.play(260 + rh.ohms * 3, 0.08, "sine", 0.06);
+  }
 
   UI.bestValue.textContent = String(state.best);
 
@@ -184,9 +210,13 @@
     pulseRings = [];
     for (const cp of controlPanels) cp.cooldown = 0;
     rheostats[0].stateIndex = 0;
+    rheostats[0].ohms = 25;
     rheostats[1].stateIndex = 1;
+    rheostats[1].ohms = 50;
     rheostats[2].stateIndex = 0;
+    rheostats[2].ohms = 25;
     selectedRheostatId = "RH-1";
+    syncRheostatPanel();
     syncHUD();
   }
 
@@ -286,8 +316,10 @@
   function selectAndCycleRheostat(rh) {
     selectedRheostatId = rh.id;
     rh.stateIndex = (rh.stateIndex + 1) % RESISTANCE_STATES.length;
+    rh.ohms = rh.stateIndex === 0 ? 25 : rh.stateIndex === 1 ? 50 : 85;
     const mode = RESISTANCE_STATES[rh.stateIndex];
     const color = RESISTANCE_COLORS[mode];
+    syncRheostatPanel();
     spawnParticles(rh.x, rh.y, color, 10, 140);
     AudioFX.play(mode === "LOW" ? 520 : mode === "MEDIUM" ? 420 : 320, 0.1, "sine", 0.07);
   }
@@ -920,6 +952,10 @@
     } else if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
       const idx = Number(e.code.replace("Digit", "")) - 1;
       if (rheostats[idx]) selectAndCycleRheostat(rheostats[idx]);
+    } else if (e.code === "Minus" || e.code === "BracketLeft") {
+      adjustSelectedResistance(-10);
+    } else if (e.code === "Equal" || e.code === "BracketRight") {
+      adjustSelectedResistance(10);
     } else if (e.code === "KeyE") {
       if (!interactWithNearestPanel()) {
         triggerDischarge();
@@ -959,6 +995,9 @@
     AudioFX.muted = !AudioFX.muted;
     UI.muteBtn.textContent = AudioFX.muted ? "SFX: OFF" : "SFX: ON";
   });
+  UI.rhDecBtn.addEventListener("click", () => adjustSelectedResistance(-10));
+  UI.rhIncBtn.addEventListener("click", () => adjustSelectedResistance(10));
+  syncRheostatPanel();
 
   state.lastTime = performance.now();
   requestAnimationFrame(loop);

@@ -162,6 +162,37 @@ body {
   color: var(--text-main);
 }
 
+.rheostat-panel {
+  border-color: rgba(255, 123, 0, 0.32);
+  gap: 6px;
+}
+
+.rh-led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--neon-blue);
+  box-shadow: 0 0 8px var(--neon-blue);
+}
+
+.rh-step-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid var(--border-blue);
+  background: rgba(0, 229, 255, 0.12);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.rh-step-btn:hover {
+  border-color: var(--neon-orange);
+  background: rgba(255, 123, 0, 0.2);
+}
+
 .hud-stats {
   display: flex;
   align-items: center;
