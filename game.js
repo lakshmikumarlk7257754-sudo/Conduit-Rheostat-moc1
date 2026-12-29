@@ -104,13 +104,21 @@
     y: H / 2,
     vx: 0,
     vy: 0,
-    radius: 15,
+    dirX: 0,
+    dirY: -1,
+    facing: -Math.PI / 2,
+    radius: 16,
     baseSpeed: 290,
+    health: 100,
     integrity: 100,
     heat: 0,
     overheated: false,
     charge: 0,
     damping: false,
+    interacting: false,
+    interactCooldown: 0,
+    isMoving: false,
+    animTime: 0,
     invuln: 0,
     trail: [],
   };
@@ -134,11 +142,19 @@
     player.y = H / 2;
     player.vx = 0;
     player.vy = 0;
+    player.dirX = 0;
+    player.dirY = -1;
+    player.facing = -Math.PI / 2;
+    player.health = 100;
     player.integrity = 100;
     player.heat = 0;
     player.overheated = false;
     player.charge = 0;
     player.damping = false;
+    player.interacting = false;
+    player.interactCooldown = 0;
+    player.isMoving = false;
+    player.animTime = 0;
     player.invuln = 0;
     player.trail = [];
 
@@ -306,6 +322,18 @@
       const len = Math.hypot(mx, my);
       mx /= len;
       my /= len;
+      player.dirX = mx;
+      player.dirY = my;
+      player.facing = Math.atan2(my, mx);
+      player.isMoving = true;
+    } else {
+      player.isMoving = false;
+    }
+
+    player.animTime += dt * (player.isMoving ? 10 : 3.2);
+    player.interacting = player.damping || player.interactCooldown > 0;
+    if (player.interactCooldown > 0) {
+      player.interactCooldown = Math.max(0, player.interactCooldown - dt);
     }
 
     const speedFactor = player.damping ? 0.68 : 1;
@@ -363,6 +391,7 @@
       if (distToPlayer <= player.radius + h.radius && player.invuln <= 0) {
         const dmg = h.kind === "heavy" ? 24 : 15;
         player.integrity = Math.max(0, player.integrity - dmg);
+        player.health = player.integrity;
         player.invuln = 0.45;
         state.shake = 10;
         spawnParticles(player.x, player.y, "#ff2a5f", 16, 220);
@@ -391,11 +420,13 @@
         if (p.kind === "coolant") {
           player.heat = Math.max(0, player.heat - 35);
           player.integrity = Math.min(100, player.integrity + 12);
+          player.health = player.integrity;
           player.overheated = false;
         } else {
           player.charge = Math.min(100, player.charge + 35);
           state.score += 40;
         }
+        player.interactCooldown = 0.35;
         spawnParticles(p.x, p.y, p.color, 12, 140);
         AudioFX.play(540, 0.12, "triangle", 0.07, 880);
         pickups.splice(i, 1);
@@ -651,23 +682,51 @@
       ctx.restore();
     }
 
-    // Player core
+    // Futuristic Substation Engineer Sprite
     ctx.save();
-    const coreColor = player.overheated
+    const bob = player.isMoving ? Math.sin(player.animTime) * 2.2 : Math.sin(player.animTime) * 1.1;
+    const stride = player.isMoving ? Math.sin(player.animTime) * 5 : 0;
+    const suitAccent = player.overheated
       ? "#ff2a5f"
       : player.invuln > 0 && Math.floor(player.invuln * 20) % 2 === 0
       ? "#ffffff"
-      : "#00f0ff";
-    ctx.shadowColor = coreColor;
-    ctx.shadowBlur = 18;
-    ctx.fillStyle = coreColor;
+      : "#00e5ff";
+
+    ctx.translate(player.x, player.y + bob);
+    ctx.rotate(player.facing + Math.PI / 2);
+
+    // Boots / stride
+    ctx.fillStyle = "#101a2b";
+    ctx.fillRect(-8, 6 + stride * 0.5, 6, 8);
+    ctx.fillRect(2, 6 - stride * 0.5, 6, 8);
+
+    // Exo-suit torso & orange industrial harness
+    ctx.fillStyle = "#1c2b42";
+    ctx.strokeStyle = "#ff7b00";
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.roundRect(-11, -9, 22, 18, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Backpack power cell
+    ctx.fillStyle = suitAccent;
+    ctx.shadowColor = suitAccent;
+    ctx.shadowBlur = 10;
+    ctx.fillRect(-5, 6, 10, 4);
+    ctx.shadowBlur = 0;
+
+    // Helmet & glowing cyan visor
+    ctx.fillStyle = "#263957";
+    ctx.beginPath();
+    ctx.arc(0, -3, 8.5, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#04070d";
+    ctx.fillStyle = suitAccent;
+    ctx.shadowColor = suitAccent;
+    ctx.shadowBlur = 12;
     ctx.beginPath();
-    ctx.arc(player.x, player.y, player.radius * 0.42, 0, Math.PI * 2);
+    ctx.roundRect(-5.5, -9, 11, 4.5, 2);
     ctx.fill();
     ctx.restore();
 
