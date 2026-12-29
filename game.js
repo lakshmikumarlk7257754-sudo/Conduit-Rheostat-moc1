@@ -12,6 +12,9 @@
     chargeBar: document.getElementById("charge-bar"),
     chargeText: document.getElementById("charge-text"),
     tierValue: document.getElementById("tier-value"),
+    convSpeedValue: document.getElementById("conv-speed-value"),
+    timerValue: document.getElementById("timer-value"),
+    livesValue: document.getElementById("lives-value"),
     scoreValue: document.getElementById("score-value"),
     bestValue: document.getElementById("best-value"),
     finalScore: document.getElementById("final-score"),
@@ -357,6 +360,15 @@
 
   function interactWithNearestPanel() {
     if (state.mode !== "playing") return false;
+    for (const rh of rheostats) {
+      const d = Math.hypot(rh.x - player.x, rh.y - player.y);
+      if (d <= 64) {
+        selectAndCycleRheostat(rh);
+        player.interacting = true;
+        player.interactCooldown = 0.35;
+        return true;
+      }
+    }
     for (const cp of controlPanels) {
       if (cp.cooldown > 0) continue;
       const d = Math.hypot(cp.x - player.x, cp.y - player.y);
@@ -670,6 +682,9 @@
     UI.chargeText.textContent = `${chgPct}%`;
 
     UI.tierValue.textContent = String(state.tier);
+    UI.convSpeedValue.textContent = `${conveyors[0].speed}`;
+    UI.timerValue.textContent = `${state.elapsed.toFixed(1)}s`;
+    UI.livesValue.textContent = String(Math.max(0, Math.ceil(player.integrity / 34)));
     UI.scoreValue.textContent = String(Math.floor(state.score));
     UI.bestValue.textContent = String(state.best);
   }
@@ -852,23 +867,33 @@
       const mode = RESISTANCE_STATES[rh.stateIndex];
       const color = RESISTANCE_COLORS[mode];
       const isSelected = rh.id === selectedRheostatId;
+      const nearPlayer = Math.hypot(rh.x - player.x, rh.y - player.y) <= 64;
 
       ctx.save();
       // Glowing electrical pipe connecting rheostat station to conveyor belt
       ctx.strokeStyle = color;
       ctx.shadowColor = color;
-      ctx.shadowBlur = isSelected ? 14 : 8;
+      ctx.shadowBlur = isSelected || nearPlayer ? 16 : 8;
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(rh.x, rh.y);
       ctx.lineTo(rh.x, rh.conveyorY);
       ctx.stroke();
 
+      // Highlight ring when player approaches
+      if (nearPlayer && state.mode === "playing") {
+        ctx.beginPath();
+        ctx.arc(rh.x, rh.y, 30, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(0, 229, 255, 0.75)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
       // Control station housing
       ctx.shadowBlur = isSelected ? 16 : 0;
       ctx.fillStyle = "#0e1726";
-      ctx.strokeStyle = isSelected ? "#ffffff" : color;
-      ctx.lineWidth = isSelected ? 2.5 : 1.8;
+      ctx.strokeStyle = isSelected || nearPlayer ? "#ffffff" : color;
+      ctx.lineWidth = isSelected || nearPlayer ? 2.5 : 1.8;
       ctx.beginPath();
       ctx.roundRect(rh.x - 22, rh.y - 16, 44, 32, 6);
       ctx.fill();
@@ -886,6 +911,11 @@
       ctx.font = "bold 10px Consolas, monospace";
       ctx.textAlign = "center";
       ctx.fillText(`[${rh.key}] ${rh.id}: ${mode}`, rh.x, rh.y + 28);
+
+      if (nearPlayer && state.mode === "playing") {
+        ctx.fillStyle = "#00e5ff";
+        ctx.fillText("[E] / CLICK: ADJUST", rh.x, rh.y - 24);
+      }
       ctx.restore();
     }
   }
