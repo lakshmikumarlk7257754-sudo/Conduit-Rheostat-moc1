@@ -148,6 +148,8 @@
   let pickups = [];
   let particles = [];
   let pulseRings = [];
+  let voltageSurges = [];
+  let surgeTimer = 3.5;
 
   const controlPanels = [
     { id: "CP-NORTH", x: W / 2, y: 34, radius: 20, cooldown: 0, maxCooldown: 8, label: "COOLING" },
@@ -259,9 +261,13 @@
     player.trail = [];
 
     hazards = [];
+    voltageSurges = [];
+    surgeTimer = 3.5;
     pickups = [];
     particles = [];
     pulseRings = [];
+    voltageSurges = [];
+    surgeTimer = 3.5;
     for (const cp of controlPanels) cp.cooldown = 0;
     rheostats[0].stateIndex = 0;
     rheostats[0].ohms = 25;
@@ -599,7 +605,49 @@
     player.trail.push({ x: player.x, y: player.y });
     if (player.trail.length > 14) player.trail.shift();
 
-    // Spawning (Level 1 has a 10s beginner warm-up before electrical surges begin)
+    // Level 2: Periodic arcing voltage surges across plasma conduits
+    if (isLevel2) {
+      surgeTimer -= dt;
+      if (surgeTimer <= 0) {
+        surgeTimer = 5.5;
+        const horizontal = Math.random() < 0.5;
+        if (horizontal) {
+          const y = Math.random() < 0.5 ? 97 : H - 97;
+          voltageSurges.push({ x: 140, y: y - 10, w: W - 280, h: 20, warn: 1.6, active: 2.2 });
+        } else {
+          const x = Math.random() < 0.5 ? 125 : W - 125;
+          voltageSurges.push({ x: x - 10, y: 110, w: 20, h: H - 220, warn: 1.6, active: 2.2 });
+        }
+        AudioFX.play(780, 0.12, "square", 0.05, 620);
+      }
+
+      for (let i = voltageSurges.length - 1; i >= 0; i--) {
+        const s = voltageSurges[i];
+        if (s.warn > 0) {
+          s.warn -= dt;
+        } else {
+          s.active -= dt;
+          // Check player contact with active electrical zone
+          const closestX = Math.max(s.x, Math.min(player.x, s.x + s.w));
+          const closestY = Math.max(s.y, Math.min(player.y, s.y + s.h));
+          if (Math.hypot(player.x - closestX, player.y - closestY) <= player.radius && player.invuln <= 0) {
+            player.lives = Math.max(0, player.lives - 1);
+            player.integrity = Math.max(0, Math.round((player.lives / 2) * 100));
+            player.health = player.integrity;
+            player.invuln = 0.7;
+            state.shake = 12;
+            spawnParticles(player.x, player.y, "#ff2a5f", 18, 230);
+            AudioFX.play(110, 0.25, "sawtooth", 0.11, 50);
+            syncHUD();
+            if (player.lives <= 0) {
+              endGame();
+              return;
+            }
+          }
+          if (s.active <= 0) voltageSurges.splice(i, 1);
+        }
+      }
+    }
     if (state.elapsed >= 10) {
       state.spawnTimer -= dt;
       if (state.spawnTimer <= 0) {
@@ -1002,6 +1050,42 @@
 
     drawSubstationEnvironment(performance.now() * 0.001);
 
+    // Level 2: Arcing voltage surges & warning lights
+    for (const s of voltageSurges) {
+      ctx.save();
+      if (s.warn > 0) {
+        const flash = Math.floor(s.warn * 10) % 2 === 0;
+        ctx.fillStyle = flash ? "rgba(255, 183, 3, 0.35)" : "rgba(255, 42, 95, 0.2)";
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+        ctx.strokeStyle = "#ffb703";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(s.x, s.y, s.w, s.h);
+      } else {
+        ctx.fillStyle = "rgba(0, 229, 255, 0.28)";
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+        ctx.strokeStyle = "#00e5ff";
+        ctx.shadowColor = "#00e5ff";
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        if (s.w > s.h) {
+          const midY = s.y + s.h / 2;
+          ctx.moveTo(s.x, midY);
+          for (let ax = s.x + 18; ax <= s.x + s.w; ax += 18) {
+            ctx.lineTo(ax, midY + (Math.random() - 0.5) * 14);
+          }
+        } else {
+          const midX = s.x + s.w / 2;
+          ctx.moveTo(midX, s.y);
+          for (let ay = s.y + 18; ay <= s.y + s.h; ay += 18) {
+            ctx.lineTo(midX + (Math.random() - 0.5) * 14, ay);
+          }
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Pulse rings
     for (const r of pulseRings) {
       ctx.beginPath();
@@ -1265,6 +1349,8 @@
     player.heat = 0;
     player.overheated = false;
     hazards = [];
+    voltageSurges = [];
+    surgeTimer = 3.5;
     state.lastTime = performance.now();
     syncHUD();
     setMode("playing");
