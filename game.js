@@ -117,6 +117,7 @@
     facing: -Math.PI / 2,
     radius: 16,
     baseSpeed: 290,
+    lives: 3,
     health: 100,
     integrity: 100,
     heat: 0,
@@ -217,6 +218,7 @@
     player.dirX = 0;
     player.dirY = -1;
     player.facing = -Math.PI / 2;
+    player.lives = 3;
     player.health = 100;
     player.integrity = 100;
     player.heat = 0;
@@ -503,15 +505,16 @@
 
         if (dist <= player.radius && player.invuln <= 0) {
           if (cargo.kind === "volatile") {
-            player.integrity = Math.max(0, player.integrity - 20);
+            player.lives = Math.max(0, player.lives - 1);
+            player.integrity = Math.max(0, Math.round((player.lives / 3) * 100));
             player.health = player.integrity;
-            player.invuln = 0.55;
+            player.invuln = 0.65;
             state.shake = 12;
             pulseRings.push({ x: player.x, y: player.y, radius: player.radius, maxRadius: 90, alpha: 1 });
             spawnParticles(player.x, player.y, "#ff2a5f", 18, 230);
             AudioFX.play(120, 0.25, "sawtooth", 0.11, 50);
             syncHUD();
-            if (player.integrity <= 0) {
+            if (player.lives <= 0) {
               endGame();
               return;
             }
@@ -590,16 +593,16 @@
       }
 
       if (distToPlayer <= player.radius + h.radius && player.invuln <= 0) {
-        const dmg = h.kind === "heavy" ? 24 : 15;
-        player.integrity = Math.max(0, player.integrity - dmg);
+        player.lives = Math.max(0, player.lives - 1);
+        player.integrity = Math.max(0, Math.round((player.lives / 3) * 100));
         player.health = player.integrity;
-        player.invuln = 0.45;
+        player.invuln = 0.65;
         state.shake = 10;
         spawnParticles(player.x, player.y, "#ff2a5f", 16, 220);
         AudioFX.play(140, 0.22, "sawtooth", 0.1, 55);
         hazards.splice(i, 1);
 
-        if (player.integrity <= 0) {
+        if (player.lives <= 0) {
           endGame();
           return;
         }
@@ -683,10 +686,11 @@
     UI.chargeBar.style.width = `${chgPct}%`;
     UI.chargeText.textContent = `${chgPct}%`;
 
+    const level1Remaining = Math.max(0, 120 - state.elapsed);
     UI.tierValue.textContent = String(state.tier);
     UI.convSpeedValue.textContent = `${conveyors[0].speed}`;
-    UI.timerValue.textContent = `${state.elapsed.toFixed(1)}s`;
-    UI.livesValue.textContent = String(Math.max(0, Math.ceil(player.integrity / 34)));
+    UI.timerValue.textContent = state.elapsed < 120 ? `${level1Remaining.toFixed(1)}s` : `${state.elapsed.toFixed(1)}s`;
+    UI.livesValue.textContent = String(player.lives);
     UI.scoreValue.textContent = String(Math.floor(state.score));
     UI.bestValue.textContent = String(state.best);
   }
@@ -1066,7 +1070,7 @@
       ctx.font = "bold 11px Consolas, monospace";
       ctx.textAlign = "center";
       ctx.fillText(
-        `LEVEL 1: Adjust Rheostat [1-3] / [-/+] / [E] to slow conveyors & dodge volatile cargo | Surges in ${remaining}s`,
+        `LEVEL 1 OBJECTIVE: Survive 120s & prevent cargo collisions | Adjust [1-3]/[-/+]/[E] | Surges in ${remaining}s`,
         W / 2,
         34
       );
